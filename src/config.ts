@@ -44,6 +44,14 @@ export interface OscRecorderConfig {
   port: number;
 }
 
+/** The Eagles NOTES TouchDesigner's HTTP API (see oscrec.ts, NotesRecorder). */
+export interface NotesConfig {
+  host: string;
+  port: number;
+  /** Sent as X-API-Key, when the NOTES API has one set. */
+  apiKey?: string;
+}
+
 /**
  * Personal buttons (your own sites, apps and machines) live in local,
  * git-ignored files so they never end up in the public repo: one per setup
@@ -71,6 +79,10 @@ export interface LocalConfig {
   td?: TdApiConfig;
   /** When set, Main gets OSC REC and TC REC keys above REC. */
   oscRecorder?: OscRecorderConfig;
+  /** Where TC REC goes, when it isn't the `oscRecorder` machine. */
+  greenalyzer?: OscRecorderConfig;
+  /** When set, Main swaps REC for the NOTES TD's record, with a PUSH (to Google) key beside it. */
+  notes?: NotesConfig;
   /**
    * Which themes the Themes page offers, by id: `hide` drops built-in ones,
    * `add` brings in optional ones (like "eagles").

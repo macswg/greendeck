@@ -1,4 +1,4 @@
-import type { OscRecorderConfig } from './config.ts';
+import type { NotesConfig, OscRecorderConfig } from './config.ts';
 import type { Recorder } from './widgets/td.ts';
 
 /**
@@ -7,7 +7,7 @@ import type { Recorder } from './widgets/td.ts';
  * immediate re-poll. Subclasses say where the URLs are and how to read the
  * status.
  */
-abstract class HttpRecorder<S> implements Recorder {
+export abstract class HttpRecorder<S> implements Recorder {
   state: S | undefined;
   online = false;
   abstract readonly name: string;
@@ -27,6 +27,7 @@ abstract class HttpRecorder<S> implements Recorder {
   }
 
   #base: string;
+  #headers: Record<string, string>;
   #tag: string;
   #listeners = new Set<() => void>();
   #timer: NodeJS.Timeout | undefined;
@@ -37,8 +38,9 @@ abstract class HttpRecorder<S> implements Recorder {
   #posts: Promise<void> = Promise.resolve();
 
   /** `tag` prefixes this recorder's log lines. */
-  constructor(config: OscRecorderConfig, tag: string) {
+  constructor(config: OscRecorderConfig, tag: string, headers: Record<string, string> = {}) {
     this.#base = `http://${config.host}:${config.port}`;
+    this.#headers = headers;
     this.#tag = tag;
   }
 
@@ -127,7 +129,7 @@ abstract class HttpRecorder<S> implements Recorder {
   }
 
   #fetch(path: string, method: 'GET' | 'POST'): Promise<Response> {
-    return fetch(this.#base + path, { method, signal: AbortSignal.timeout(2000) });
+    return fetch(this.#base + path, { method, headers: this.#headers, signal: AbortSignal.timeout(2000) });
   }
 }
 
@@ -204,5 +206,57 @@ export class GreenalyzerRecorder extends HttpRecorder<GreenalyzerStatus> {
     if (s.stale) return 'page asleep';
     if (s.error) return 'page error';
     return undefined;
+  }
+}
+
+/** What the NOTES TD's GET /api/status reports (the fields used here). */
+export interface NotesStatus {
+  recording: boolean;
+}
+
+/**
+ * The continuous record in the Eagles NOTES TouchDesigner (see
+ * eagles_touch_api.md): start and stop set its `start_rec` toggle, and are
+ * idempotent. It doesn't report a take's length, so the deck times it.
+ */
+export class NotesRecorder extends HttpRecorder<NotesStatus> {
+  readonly name = 'NOTES';
+  protected readonly statusPath = '/api/status';
+  protected readonly startPath = '/api/rec/start';
+  protected readonly stopPath = '/api/rec/stop';
+
+  #config: NotesConfig;
+
+  constructor(config: NotesConfig) {
+    super(config, 'notes td', config.apiKey ? { 'X-API-Key': config.apiKey } : {});
+    this.#config = config;
+  }
+
+  protected isRecording(state: NotesStatus): boolean {
+    return !!state.recording;
+  }
+
+  /**
+   * Press Push to Google in NOTES: sends every stored note to the sheet set in
+   * the NOTES panel. TD replies before the upload runs, then freezes for a few
+   * seconds while it uploads (so the deck briefly reads NOTES offline). The
+   * reply doesn't say whether the upload worked.
+   */
+  async pushToGoogle(): Promise<boolean> {
+    const { host, port, apiKey } = this.#config;
+    try {
+      // A JSON body: TD's web server can leave a body-less POST unanswered.
+      const res = await fetch(`http://${host}:${port}/api/google/push`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'X-API-Key': apiKey } : {}) },
+        body: '{}',
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) console.error(`notes td: google push: HTTP ${res.status} ${await res.text()}`);
+      return res.ok;
+    } catch (err) {
+      console.error('notes td: google push:', (err as Error).message);
+      return false;
+    }
   }
 }

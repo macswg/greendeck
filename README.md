@@ -152,6 +152,23 @@ be open with REMOTE on, or the key reads "no page" ("page asleep" once it
 stops reporting in, "page error" when it can't write its file) and a start
 would be lost. The take's time comes from the page's own `started` stamp.
 
+To send TC REC somewhere other than the OSC recorder's machine, add a
+`greenalyzer` block (`host`, `port`); it falls back to `oscRecorder` otherwise.
+
+## Eagles NOTES record
+
+Add a `notes` block (`host`, `port`, optional `apiKey`) for a REC key
+in the old REC's place (REC and any `td` block are then unused), driving the continuous record in the Eagles NOTES TouchDesigner.
+It polls `GET /api/status` every second (`recording`), a press sends `POST
+/api/rec/start`, and while recording it's a STOP key: `POST /api/rec/stop`
+goes out once it's been held for 1s. Both are idempotent on the TD side. The
+key `apiKey`, when set, goes out as `X-API-Key`.
+
+The same block adds a PUSH key right of REC: NOTES' Push to Google, which
+sends every stored note to the sheet set in the NOTES panel. Hold it for 1s;
+it shows QUEUED once TD takes it (TD doesn't report whether the upload itself
+worked), and the deck reads NOTES offline for a few seconds while TD uploads.
+
 ## Keeping secrets out
 
 This repo is public. `npm install` turns on a pre-commit hook (`.githooks/`)

@@ -35,5 +35,13 @@
   "oscRecorder": {
     "host": "192.0.2.50",
     "port": 8415
+  },
+  "greenalyzer": {
+    "host": "192.0.2.51",
+    "port": 8415
+  },
+  "notes": {
+    "host": "192.0.2.51",
+    "port": 9980
   }
 }

@@ -12,7 +12,7 @@ import { Pager } from './pages.ts';
 import { Positions } from './positions.ts';
 import { Configs, type LilliputConfig, type LocalConfig } from './config.ts';
 import { Lilliput } from './lilliput.ts';
-import { GreenalyzerRecorder, OscRecorder } from './oscrec.ts';
+import { GreenalyzerRecorder, NotesRecorder, OscRecorder } from './oscrec.ts';
 import type { Widget } from './widget.ts';
 import type { PushHub } from './push.ts';
 import { TouchDesigner } from './td.ts';
@@ -30,6 +30,7 @@ import { SdiHeader, SdiInputButton, SdiMonitor, TallyButton, TallyLight } from '
 import { Clock, EngineStatsWidget, FanKey, LoadKey, PushValue, TempKey } from './widgets/realtime.ts';
 import { SleepButton, WakeButton } from './widgets/standby.ts';
 import { WallpaperButton } from './widgets/wallpaper.ts';
+import { GooglePushButton } from './widgets/googlepush.ts';
 import { RecordButton, tdApiRecorder, tdRecorder } from './widgets/td.ts';
 
 /**
@@ -125,13 +126,18 @@ function configServices(local: LocalConfig) {
   if (people.length > 3) console.warn(`lilliput: only the first 3 of ${people.length} people fit on the Monitors page`);
   const tallies = people.slice(0, 3).map((p) => new TallyLight(p.name, lilliput({ ...p, label: p.label ?? p.name })));
   // The show's TD over HTTP, when the config has a `td` block.
-  const tdApi = local.td && poll(new TdApi(local.td));
+  // Not used with a `notes` block, whose NOTES REC replaces REC.
+  const tdApi = !local.notes && local.td ? poll(new TdApi(local.td)) : undefined;
   // The show machine's OSC recorder, and the Greenalyzer its listener relays
   // to, when the config has an `oscRecorder` block.
   const oscRecorder = local.oscRecorder && poll(new OscRecorder(local.oscRecorder));
-  const greenalyzer = local.oscRecorder && poll(new GreenalyzerRecorder(local.oscRecorder));
+  // TC REC can point somewhere else with its own `greenalyzer` block.
+  const greenalyzerConfig = local.greenalyzer ?? local.oscRecorder;
+  const greenalyzer = greenalyzerConfig && poll(new GreenalyzerRecorder(greenalyzerConfig));
+  // The Eagles NOTES TD's continuous record, when the config has a `notes` block.
+  const notes = local.notes && poll(new NotesRecorder(local.notes));
   return {
-    local, sdi, tallies, tdApi, oscRecorder, greenalyzer,
+    local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes,
     stop: () => polling.forEach((service) => service.stopPolling()),
   };
 }
@@ -210,7 +216,7 @@ function configServices(local: LocalConfig) {
  *   this page is showing.
  */
 export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient, wallpaper, claude, brightness, standby, system, fans, mic, positions }: Services): Pager {
-  const { local, sdi, tallies, tdApi, oscRecorder, greenalyzer } = configs.current;
+  const { local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes } = configs.current;
   const key = (row: number, col: number) => row * 8 + col;
   const hasDells = local.monitors?.dells !== false;
 
@@ -245,11 +251,13 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
 
   // The REC key's recorder. With the others, it blocks a config switch while
   // it's recording.
-  const rec = tdApi ? tdApiRecorder(tdApi) : tdRecorder(td, 'record');
+  // A `notes` config drops REC for NOTES REC.
+  const rec = notes ? undefined : tdApi ? tdApiRecorder(tdApi) : tdRecorder(td, 'record');
   const guards: Guard[] = [
-    guard('REC', rec),
+    ...(rec ? [guard('REC', rec)] : []),
     ...(oscRecorder ? [guard('OSC REC', oscRecorder)] : []),
     ...(greenalyzer ? [guard('TC REC', greenalyzer)] : []),
+    ...(notes ? [guard('NOTES REC', notes)] : []),
   ];
 
   const page = (name: string, build: (put: (key: number, widget: Widget) => void) => void) =>
@@ -286,7 +294,14 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
     if (oscRecorder) put(key(1, 0), new RecordButton(oscRecorder, { label: 'OSC REC' }));
     if (greenalyzer) put(key(1, 1), new RecordButton(greenalyzer, { label: 'TC REC' }));
     // TouchDesigner: names map to parameters in the project's greendeck COMP.
-    put(key(2, 0), new RecordButton(rec, { label: 'REC' }));
+    if (rec) put(key(2, 0), new RecordButton(rec, { label: 'REC' }));
+    // With a `notes` block, REC's place goes to the Eagles NOTES TD's
+    // continuous record: press to start, hold to stop. PUSH sits beside it.
+    if (notes) {
+      put(key(2, 0), new RecordButton(notes, { label: 'REC' }));
+      // NOTES' Push to Google, held for a second.
+      put(key(2, 1), new GooglePushButton(notes));
+    }
 
     put(key(3, 0), new SleepButton(standby));
     put(key(3, 1), new Clock());
