@@ -5,7 +5,7 @@ import { colors, keyFace, text } from '../draw.ts';
 interface Sleeper {
   setStandby(on: boolean): void;
 }
-import { drawHoldBar, Hold } from '../hold.ts';
+import { drawHoldBar, drawHoldHint, Hold } from '../hold.ts';
 
 /** Puts the deck into standby after a 1 s hold, so a stray tap can't. */
 export class SleepButton extends Widget {
@@ -44,12 +44,8 @@ export class SleepButton extends Widget {
     ctx.restore();
     const progress = this.#hold.progress;
     const hint = this.#hold.hinting;
-    text(ctx, hint ? 'HOLD' : 'SLEEP', s / 2, s * 0.7, {
-      size: 13,
-      maxWidth: s - 14,
-      weight: hint ? 'bold' : 'normal',
-      color: hint ? colors.text : colors.dim,
-    });
+    if (hint || progress !== undefined) drawHoldHint(ctx, s, 'HOLD', { weight: 'bold', color: hint ? colors.text : colors.dim });
+    text(ctx, 'SLEEP', s / 2, s * 0.7, { size: 13, maxWidth: s - 14, weight: 'normal', color: colors.dim });
     if (progress !== undefined) drawHoldBar(ctx, s, progress, colors.dim);
   }
 }

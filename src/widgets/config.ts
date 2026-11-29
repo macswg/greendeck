@@ -2,7 +2,7 @@ import type { SKRSContext2D } from '@napi-rs/canvas';
 import { Widget } from '../widget.ts';
 import { colors, keyFace, roundedFill, text } from '../draw.ts';
 import type { Configs } from '../config.ts';
-import { drawHoldBar, Hold } from '../hold.ts';
+import { drawHoldBar, drawHoldHint, Hold } from '../hold.ts';
 import type { Pager } from '../pages.ts';
 
 type AnyConfigs = Configs<{ stop(): void }>;
@@ -169,9 +169,9 @@ export class ConfirmSwitch extends Widget {
     roundedFill(ctx, s, colors.pending);
     const reload = name === this.#configs.name;
     const hint = this.#hold.hinting;
-    text(ctx, reload ? 'RELOAD' : 'SWITCH TO', s / 2, s * 0.3, { size: 11, maxWidth: s - 14, weight: 'normal' });
-    text(ctx, name.toUpperCase(), s / 2, s * 0.5, { size: 17, maxWidth: s - 14 });
-    text(ctx, hint ? 'HOLD 3s' : 'hold 3s', s / 2, s * 0.7, { size: 11, maxWidth: s - 14, weight: hint ? 'bold' : 'normal' });
+    drawHoldHint(ctx, s, hint ? 'HOLD 3s' : 'hold 3s', { weight: hint ? 'bold' : 'normal' });
+    text(ctx, reload ? 'RELOAD' : 'SWITCH TO', s / 2, s * 0.46, { size: 11, maxWidth: s - 14, weight: 'normal' });
+    text(ctx, name.toUpperCase(), s / 2, s * 0.68, { size: 17, maxWidth: s - 14 });
     if (progress !== undefined) drawHoldBar(ctx, s, progress);
   }
 }

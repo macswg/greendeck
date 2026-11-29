@@ -136,9 +136,21 @@ function configServices(local: LocalConfig) {
   const greenalyzer = greenalyzerConfig && poll(new GreenalyzerRecorder(greenalyzerConfig));
   // The Eagles NOTES TD's continuous record, when the config has a `notes` block.
   const notes = local.notes && poll(new NotesRecorder(local.notes));
+  // Another Mac's stats and fans over SSH, when the config has a `remoteSystem` block.
+  const remote = local.remoteSystem && {
+    name: local.remoteSystem.name ?? local.remoteSystem.host,
+    system: new SystemStats({ remote: local.remoteSystem }),
+    fans: new FanControl(local.remoteSystem),
+  };
+  remote?.system.start();
+  remote?.fans.start();
   return {
-    local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes,
-    stop: () => polling.forEach((service) => service.stopPolling()),
+    local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes, remote,
+    stop: () => {
+      polling.forEach((service) => service.stopPolling());
+      remote?.system.stop();
+      remote?.fans.stop();
+    },
   };
 }
 
@@ -164,6 +176,8 @@ function configServices(local: LocalConfig) {
  *   and OSC REC* and TC REC* only appear when the OSC listener they talk to
  *   is configured there.
  *   CONFIG shows the config in use and opens the Config page.
+ *   A `remoteSystem` config adds another Mac's FANS / TEMP / LOAD keys,
+ *   read over SSH, on Main's second row (columns 5-7) unless it says where.
  *   Presets (top left) switch several monitors at once. MON-SHOW puts MON 1
  *   on DP, MON 2 on HDMI and the SDI monitor on SDI 1; MON-TB puts both
  *   Dells on Thunderbolt.
@@ -193,7 +207,8 @@ function configServices(local: LocalConfig) {
  *   the SDI row and tallies up to the top, and drops MON-SHOW and MON-TB
  *   from Main. `"sdiOnMain": true` there puts SDI 1, SDI 2 and HDMI keys
  *   on Main's top left instead of the presets, with RED, GREEN and YELLOW
- *   tallies below them beside TC REC.
+ *   tallies below them beside TC REC (`"sdiTalliesOnMain": false` leaves
+ *   the tallies off).
  *
  *   Claude: one key per session (waiting first), on every non-nav key.
  *
@@ -216,7 +231,7 @@ function configServices(local: LocalConfig) {
  *   this page is showing.
  */
 export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient, wallpaper, claude, brightness, standby, system, fans, mic, positions }: Services): Pager {
-  const { local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes } = configs.current;
+  const { local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes, remote } = configs.current;
   const key = (row: number, col: number) => row * 8 + col;
   const hasDells = local.monitors?.dells !== false;
 
@@ -263,7 +278,9 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
   const page = (name: string, build: (put: (key: number, widget: Widget) => void) => void) =>
     pager.page(name, (put) => {
       putLocal(name, put);
-      build(put);
+      // The config's moves for this page, from one built-in key to another.
+      const moved = new Map((local.moves ?? []).filter((m) => m.page === name).map((m) => [key(...m.from), key(...m.to)]));
+      build((k, widget) => put(moved.get(k) ?? k, widget));
     });
 
   page('Main', (put) => {
@@ -275,9 +292,11 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
       put(key(0, 0), new SdiInputButton(sdi, 1));
       put(key(0, 1), new SdiInputButton(sdi, 2));
       put(key(0, 2), new SdiInputButton(sdi, 'hdmi'));
-      put(key(1, 2), new TallyButton(sdi.tally, 'red'));
-      put(key(1, 3), new TallyButton(sdi.tally, 'green'));
-      put(key(1, 4), new TallyButton(sdi.tally, 'yellow'));
+      if (local.monitors.sdiTalliesOnMain !== false) {
+        put(key(1, 2), new TallyButton(sdi.tally, 'red'));
+        put(key(1, 3), new TallyButton(sdi.tally, 'green'));
+        put(key(1, 4), new TallyButton(sdi.tally, 'yellow'));
+      }
     } else if (hasDells) {
       put(key(0, 0), new MonitorPreset('MON-SHOW', [[mon1, 'dp'], [mon2, 'hdmi']], [sdi, 1]));
       put(key(0, 1), new MonitorPreset('MON-TB', [[mon1, 'tb'], [mon2, 'tb']]));
@@ -306,6 +325,15 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
     put(key(3, 0), new SleepButton(standby));
     put(key(3, 1), new Clock());
     put(key(3, 5), new LinkButton({ url: 'http://localhost:9902/' }, { label: 'WEB DECK', icon: 'http://localhost:9902/favicon.svg' }));
+
+    // Another Mac's FANS / TEMP / LOAD, left to right from its `at` (default:
+    // under this Mac's). Last, so built-in keys win a key they share.
+    if (remote) {
+      const [row, col] = local.remoteSystem?.at ?? [1, 5];
+      put(key(row, col), new FanKey(remote.system, remote.fans, remote.name));
+      put(key(row, col + 1), new TempKey(remote.system, remote.name));
+      put(key(row, col + 2), new LoadKey(remote.system, remote.name));
+    }
   });
 
   // Wallpapers to pick from, eight to a row.

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { LinkOptions } from './widgets/link.ts';
+import type { SshTarget } from './ssh.ts';
 
 /** Where a button goes: a page and its [row, column]. */
 export interface Placement {
@@ -53,6 +54,17 @@ export interface NotesConfig {
 }
 
 /**
+ * Another Mac's FANS / TEMP / LOAD keys, read over SSH (key login, no
+ * prompts): macmon and Macs Fan Control have to be installed there.
+ */
+export interface RemoteSystemConfig extends SshTarget {
+  /** Shown before each key's title; the host if left out. */
+  name?: string;
+  /** Main's key for FANS; TEMP and LOAD go on the next two keys to its right. */
+  at?: [row: number, column: number];
+}
+
+/**
  * Personal buttons (your own sites, apps and machines) live in local,
  * git-ignored files so they never end up in the public repo: one per setup
  * you switch between (the Config page on the deck), as configs/<name>.json.
@@ -61,6 +73,12 @@ export interface NotesConfig {
  */
 export interface LocalConfig {
   links?: LinkConfig[];
+  /**
+   * Built-in buttons moved to other keys for this config: the button the
+   * layout puts on `from` goes on `to` instead (both [row, column]). A key
+   * that's already taken keeps what's there and the moved button doesn't show.
+   */
+  moves?: { page: string; from: [row: number, column: number]; to: [row: number, column: number] }[];
   endOfDay?: EndOfDayConfig;
   /**
    * The Monitors page's SDI monitor, and the people whose tally monitors get
@@ -72,9 +90,10 @@ export interface LocalConfig {
    * the Lilliput rows up to the top, and the MON-SHOW / MON-TB presets on Main.
    * `sdiOnMain: true` puts the SDI monitor's SDI 1, SDI 2 and HDMI keys on
    * Main's top left in place of those presets, and its red / green / yellow
-   * tallies on the row below (columns 2-4).
+   * tallies on the row below (columns 2-4); `sdiTalliesOnMain: false` leaves
+   * the tallies off Main (they stay on the Monitors page).
    */
-  monitors?: { dells?: boolean; sdiOnMain?: boolean };
+  monitors?: { dells?: boolean; sdiOnMain?: boolean; sdiTalliesOnMain?: boolean };
   /** When set, the REC key drives this TD instead of the local greendeck.tox link. */
   td?: TdApiConfig;
   /** When set, Main gets OSC REC and TC REC keys above REC. */
@@ -83,6 +102,8 @@ export interface LocalConfig {
   greenalyzer?: OscRecorderConfig;
   /** When set, Main swaps REC for the NOTES TD's record, with a PUSH (to Google) key beside it. */
   notes?: NotesConfig;
+  /** When set, Main gets another Mac's FANS / TEMP / LOAD keys, beside this one's. */
+  remoteSystem?: RemoteSystemConfig;
   /**
    * Which themes the Themes page offers, by id: `hide` drops built-in ones,
    * `add` brings in optional ones (like "eagles").

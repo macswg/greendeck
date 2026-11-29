@@ -1,7 +1,7 @@
 import { Path2D, type SKRSContext2D } from '@napi-rs/canvas';
 import { Widget } from '../widget.ts';
 import { colors, keyFace, text } from '../draw.ts';
-import { drawHoldBar, Hold } from '../hold.ts';
+import { drawHoldBar, drawHoldHint, Hold } from '../hold.ts';
 import type { NotesRecorder } from '../oscrec.ts';
 
 type PushResult = 'sending' | 'queued' | 'failed';
@@ -92,7 +92,7 @@ export class GooglePushButton extends Widget {
     const online = this.#notes.online;
     const progress = this.#hold.progress;
     keyFace(ctx, s, 'action', this.#result === 'sending' || this.#result === 'queued');
-    drawSheetsIcon(ctx, s / 2, s * 0.4, s * 0.48, !online && !this.#result);
+    drawSheetsIcon(ctx, s / 2, s * 0.6, s * 0.44, !online && !this.#result);
     const [line, lineColor] =
       this.#result === 'sending' ? ['pushing…', '#fff']
       : this.#result === 'queued' ? ['QUEUED', '#fff']
@@ -101,7 +101,7 @@ export class GooglePushButton extends Widget {
       : progress !== undefined ? ['keep holding', colors.text]
       : this.#hold.hinting ? ['HOLD', colors.pending]
       : ['hold to push', colors.dim];
-    text(ctx, line, s / 2, s * 0.78, { size: 12, maxWidth: s - 12, weight: 'bold', color: lineColor });
+    drawHoldHint(ctx, s, line, { size: 12, weight: 'bold', color: lineColor });
     if (progress !== undefined) drawHoldBar(ctx, s, progress);
   }
 }

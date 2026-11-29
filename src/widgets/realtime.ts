@@ -3,7 +3,7 @@ import type { SKRSContext2D } from '@napi-rs/canvas';
 import { Widget } from '../widget.ts';
 import { colors, FONT, keyFace, roundedFill, sparkline, text } from '../draw.ts';
 import type { FanControl } from '../fans.ts';
-import { drawHoldBar, Hold } from '../hold.ts';
+import { drawHoldBar, drawHoldHint, Hold } from '../hold.ts';
 import type { Engine } from '../engine.ts';
 import type { PushHub } from '../push.ts';
 import type { SystemStats } from '../system.ts';
@@ -120,11 +120,19 @@ export class EngineStatsWidget extends Widget {
 
 abstract class SystemWidget extends Widget {
   protected stats: SystemStats;
+  /** The machine's name, shown before the key's title, for a remote machine. */
+  protected name: string | undefined;
   #unsubscribe: (() => void) | undefined;
 
-  constructor(stats: SystemStats) {
+  constructor(stats: SystemStats, name?: string) {
     super();
     this.stats = stats;
+    this.name = name;
+  }
+
+  /** The key's title, with the machine's name when it has one. */
+  protected title(base: string): string {
+    return this.name ? `${this.name} ${base}` : base;
   }
 
   mount(): void {
@@ -167,7 +175,7 @@ export class TempKey extends SystemWidget {
     sparkline(ctx, gpuTemp, box, { min: 30, max: 100, color: heat(gpu, colors.dim) });
     sparkline(ctx, cpuTemp, box, { min: 30, max: 100, color: heat(cpu, colors.accent) });
 
-    text(ctx, 'TEMP', s / 2, s * 0.13, { size: 11, maxWidth: s - 8, color: colors.dim });
+    text(ctx, this.title('TEMP'), s / 2, s * 0.13, { size: 11, maxWidth: s - 8, color: colors.dim });
     if (cpu === undefined && gpu === undefined) {
       text(ctx, this.stats.problem ?? '—', s / 2, s * 0.42, { size: 13, maxWidth: s - 8 });
       return;
@@ -180,22 +188,28 @@ export class TempKey extends SystemWidget {
 
 /**
  * CPU usage and RAM in use on one key, each with its own history line. CPU
- * turns red above 80%; RAM amber above 85% and red above 95%.
+ * turns red above 80%; RAM amber above 85% and red above 95%. This Mac's CPU
+ * is read here twice a second; a remote machine's comes from its macmon.
  */
 export class LoadKey extends SystemWidget {
-  #cpu: number[] = [];
+  #local: number[] = [];
   #prev = cpuTimes();
   #timer: NodeJS.Timeout | undefined;
 
+  get #cpu(): number[] {
+    return this.stats.remote ? this.stats.history.cpu : this.#local;
+  }
+
   mount(): void {
     super.mount();
+    if (this.stats.remote) return;
     this.#timer = setInterval(() => {
       const next = cpuTimes();
       const total = next.total - this.#prev.total;
       const idle = next.idle - this.#prev.idle;
       this.#prev = next;
-      this.#cpu.push(total ? 100 * (1 - idle / total) : 0);
-      if (this.#cpu.length > 48) this.#cpu.shift();
+      this.#local.push(total ? 100 * (1 - idle / total) : 0);
+      if (this.#local.length > 48) this.#local.shift();
       this.invalidate();
     }, 500);
   }
@@ -217,7 +231,7 @@ export class LoadKey extends SystemWidget {
     sparkline(ctx, this.stats.history.ram, box, { min: 0, max: 100, color: ramColor });
     sparkline(ctx, this.#cpu, box, { min: 0, max: 100, color: cpuColor });
 
-    text(ctx, 'LOAD', s / 2, s * 0.13, { size: 11, maxWidth: s - 8, color: colors.dim });
+    text(ctx, this.title('LOAD'), s / 2, s * 0.13, { size: 11, maxWidth: s - 8, color: colors.dim });
     reading(ctx, s, 'CPU', cpu === undefined ? '—' : `${Math.round(cpu)}%`, cpu !== undefined && cpu > 80 ? colors.error : colors.text, s * 0.35);
     const gb = sample && Number.isFinite(sample.ramUsed) ? `${Math.round(sample.ramUsed / 2 ** 30)}G` : (this.stats.problem ?? '—');
     reading(ctx, s, 'RAM', gb, ram !== undefined && ram >= 85 ? ramColor : colors.text, s * 0.57);
@@ -234,8 +248,8 @@ export class FanKey extends SystemWidget {
   #hold: Hold;
   #unsubscribeFans: (() => void) | undefined;
 
-  constructor(stats: SystemStats, fans: FanControl) {
-    super(stats);
+  constructor(stats: SystemStats, fans: FanControl, name?: string) {
+    super(stats, name);
     this.#fans = fans;
     this.#hold = new Hold(1000, () => void fans.toggle(), () => this.invalidate());
   }
@@ -268,16 +282,19 @@ export class FanKey extends SystemWidget {
     if (busy) roundedFill(ctx, s, colors.pending);
     else keyFace(ctx, s, 'action', full);
     const lit = busy || full;
-    text(ctx, 'FANS', s / 2, s * 0.2, { size: 12, maxWidth: s - 8, color: lit ? '#000' : colors.dim });
-    const label = busy ? (full ? 'AUTO…' : 'FULL…') : this.#hold.hinting ? 'HOLD' : preset === undefined ? '?' : full ? 'FULL' : 'AUTO';
-    text(ctx, label, s / 2, s * 0.46, { size: 22, maxWidth: s - 10, color: lit ? '#000' : colors.text });
-    text(ctx, rpm === undefined ? (this.stats.problem ?? '—') : `${rpm} rpm`, s / 2, s * 0.7, {
+    const progress = this.#hold.progress;
+    const hint = this.#hold.hinting;
+    // The top line is the title, or the hold's description while holding.
+    const top = progress !== undefined ? 'keep holding' : hint ? 'HOLD' : this.title('FANS');
+    drawHoldHint(ctx, s, top, { size: hint ? 14 : 12, weight: 'bold', color: lit ? '#000' : hint ? colors.text : colors.dim });
+    const label = busy ? (full ? 'AUTO…' : 'FULL…') : preset === undefined ? '?' : full ? 'FULL' : 'AUTO';
+    text(ctx, label, s / 2, s * 0.5, { size: 22, maxWidth: s - 10, color: lit ? '#000' : colors.text });
+    text(ctx, rpm === undefined ? (this.stats.problem ?? '—') : `${rpm} rpm`, s / 2, s * 0.74, {
       size: 11,
       maxWidth: s - 10,
       weight: 'normal',
       color: lit ? '#000' : colors.dim,
     });
-    const progress = this.#hold.progress;
     if (progress !== undefined) drawHoldBar(ctx, s, progress, full ? '#fff' : colors.text);
   }
 }

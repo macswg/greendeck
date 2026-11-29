@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas';
 import { Widget } from '../widget.ts';
 import { colors, keyFace, roundedFill, text } from '../draw.ts';
-import { drawHoldBar, Hold } from '../hold.ts';
+import { drawHoldBar, drawHoldHint, Hold } from '../hold.ts';
 
 type PageState = 'idle' | 'running' | 'done' | 'failed';
 
@@ -179,15 +179,15 @@ export class EndOfDayButton extends Widget {
     else keyFace(ctx, s, 'action', state === 'running' || this.#starting);
 
     const icon = this.#icons.get(state);
-    if (icon) ctx.drawImage(icon, s * 0.3, s * 0.1, s * 0.4, s * 0.4);
+    if (icon) ctx.drawImage(icon, s * 0.33, s * 0.3, s * 0.34, s * 0.34);
     const message = performance.now() < this.#messageUntil ? this.#message : undefined;
     const label = this.#offline
       ? 'OFFLINE'
       : message ??
         (this.#starting ? 'STARTING' : state === 'running' ? 'RUNNING' : state === 'done' ? 'DONE' : state === 'failed' ? 'FAILED' : 'EOD');
-    text(ctx, label, s / 2, s * 0.64, { size: 14, maxWidth: s - 10 });
+    text(ctx, label, s / 2, s * 0.8, { size: 14, maxWidth: s - 10 });
     const sub = this.#offline ? 'tap to open' : this.#needsReview ? 'check page' : state === 'running' ? 'in progress' : 'hold to run';
-    text(ctx, sub, s / 2, s * 0.82, { size: 10, maxWidth: s - 10, weight: 'normal', color: colors.dim });
+    drawHoldHint(ctx, s, sub, { size: 10, color: colors.dim });
     const progress = this.#hold.progress;
     if (progress !== undefined) drawHoldBar(ctx, s, progress);
   }

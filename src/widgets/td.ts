@@ -3,7 +3,7 @@ import { Widget } from '../widget.ts';
 import { colors, keyFace, type Role, text } from '../draw.ts';
 import type { TouchDesigner } from '../td.ts';
 import type { TdApi } from '../tdapi.ts';
-import { drawHoldBar, Hold } from '../hold.ts';
+import { drawHoldBar, drawHoldHint, Hold } from '../hold.ts';
 
 abstract class TdWidget extends Widget {
   protected td: TouchDesigner;
@@ -256,19 +256,14 @@ export class RecordButton extends Widget {
     keyFace(ctx, s, 'action', true);
     ctx.fillStyle = '#fff';
     ctx.beginPath();
-    ctx.roundRect(s / 2 - 8, s * 0.3 - 8, 16, 16, 2);
+    ctx.roundRect(s / 2 - 8, s * 0.45 - 8, 16, 16, 2);
     ctx.fill();
     const seconds = this.#rec.seconds;
-    text(ctx, seconds !== undefined ? duration(seconds) : 'STOP', s / 2, s * 0.56, { size: 22, maxWidth: s - 14, color: '#fff' });
+    text(ctx, seconds !== undefined ? duration(seconds) : 'STOP', s / 2, s * 0.72, { size: 22, maxWidth: s - 14, color: '#fff' });
     const progress = this.#stopping ? 1 : this.#hold.progress;
     const loud = this.#stopping || this.#hold.hinting;
     const hint = this.#stopping ? 'STOPPING' : progress !== undefined ? 'keep holding' : this.#hold.hinting ? 'HOLD' : 'hold to stop';
-    text(ctx, hint, s / 2, s * 0.77, {
-      size: loud ? 14 : 11,
-      maxWidth: s - 14,
-      weight: loud ? 'bold' : 'normal',
-      color: '#fff',
-    });
+    drawHoldHint(ctx, s, hint, { size: loud ? 14 : 11, weight: loud ? 'bold' : 'normal', color: '#fff' });
     if (progress !== undefined) drawHoldBar(ctx, s, progress);
   }
 }

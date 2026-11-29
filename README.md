@@ -30,6 +30,8 @@ engine built for fast realtime data on the keys.
 - **System keys:** CPU/GPU temperature and CPU/RAM load (via
   [macmon](https://github.com/vladkens/macmon), `brew install macmon`), and a fan key
   that toggles Macs Fan Control between Automatic and Full blast.
+  A config's `remoteSystem` block adds the same three keys for another Mac,
+  read over SSH (see [Another Mac's fans and stats](#another-macs-fans-and-stats)).
 - **Link buttons** that open a site or app with its icon, and an End of Day button for
   a run-a-sequence web page.
 - **Standby:** a SLEEP key darkens the deck; a WAKE key brings it back.
@@ -111,7 +113,33 @@ the MON 1 / MON 2 rows, so the SDI row (and any tally keys) move to the top of t
 It also drops the MON-SHOW and MON-TB presets from Main. Add `"sdiOnMain": true`
 to the same block to put the SDI monitor's SDI 1, SDI 2 and HDMI keys on Main's top
 left instead of the presets, with its RED, GREEN and YELLOW tallies on the row below
-(columns 3–5).
+(columns 3–5). `"sdiTalliesOnMain": false` keeps those tallies off Main; they
+stay on the Monitors page.
+
+To move built-in buttons for one config only, list them under `moves`, each
+with its `page` and `from` / `to` keys as [row, column] counted from 0:
+`"moves": [{ "page": "Main", "from": [1, 6], "to": [2, 5] }]` puts CONFIG
+on the third row. Moves dragged on the deck itself go in `layout.local.json`
+and apply to every config.
+
+## Another Mac's fans and stats
+
+A `remoteSystem` block in a config adds FANS, TEMP and LOAD keys for another
+Mac on Main, beside this Mac's:
+
+```json
+"remoteSystem": { "host": "my-other-mac", "name": "STUDIO", "at": [1, 5] }
+```
+
+The deck runs `macmon pipe` and the Macs Fan Control commands there over SSH,
+so that Mac needs Remote Login on (or Tailscale SSH), this Mac's key in its
+`~/.ssh/authorized_keys` (`ssh-copy-id <host>`), and macmon and Macs Fan
+Control installed. Its fan switch starts Macs Fan Control with `open`, so the
+SSH user (`user`, or your user here) should be the one logged in on that Mac.
+`name` goes before each key's title (the host if left out), and `at` is the
+FANS key's [row, column], with TEMP and LOAD to its right. The keys read
+`no ssh` until the SSH login works, `no macmon` if macmon is missing, and
+`offline` while the connection keeps dropping.
 
 ## Browser deck on Tailscale
 
