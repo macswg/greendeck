@@ -11,6 +11,8 @@ export const colors = {
   pending: '#d9a400',
   error: '#d0343a',
   accent: '#3a8dde',
+  /** Something running hot on purpose, like fans set to full. */
+  orange: '#e8701a',
 };
 
 /** Draw text centered at (x, y), shrinking it until it fits maxWidth. */

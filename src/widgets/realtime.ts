@@ -239,9 +239,9 @@ export class LoadKey extends SystemWidget {
 }
 
 /**
- * Fans: hold to toggle Macs Fan Control between Automatic and Full blast. A
- * red action key, since full-blast fans are loud in the room. Shows the
- * app's active preset and the live fan speed.
+ * Fans: hold to toggle Macs Fan Control between Automatic and Full blast.
+ * Black on Automatic, orange on Full blast (loud in the room, but on purpose,
+ * so not an alarm red). Shows the app's active preset and the live fan speed.
  */
 export class FanKey extends SystemWidget {
   #fans: FanControl;
@@ -280,7 +280,8 @@ export class FanKey extends SystemWidget {
     const rpm = fans.length ? Math.round(fans.reduce((n, f) => n + f.rpm, 0) / fans.length) : undefined;
 
     if (busy) roundedFill(ctx, s, colors.pending);
-    else keyFace(ctx, s, 'action', full);
+    else if (full) roundedFill(ctx, s, colors.orange);
+    else keyFace(ctx, s, 'action');
     const lit = busy || full;
     const progress = this.#hold.progress;
     const hint = this.#hold.hinting;
