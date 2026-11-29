@@ -136,7 +136,8 @@ so that Mac needs Remote Login on (or Tailscale SSH), this Mac's key in its
 `~/.ssh/authorized_keys` (`ssh-copy-id <host>`), and macmon and Macs Fan
 Control installed. Its fan switch starts Macs Fan Control with `open`, so the
 SSH user (`user`, or your user here) should be the one logged in on that Mac.
-`name` goes before each key's title (the host if left out), and `at` is the
+`name` goes before each key's title (that Mac's computer name if left out),
+and `at` is the
 FANS key's [row, column], with TEMP and LOAD to its right. The keys read
 `no ssh` until the SSH login works, `no macmon` if macmon is missing, and
 `offline` while the connection keeps dropping.
@@ -196,6 +197,9 @@ The same block adds a PUSH key right of REC: NOTES' Push to Google, which
 sends every stored note to the sheet set in the NOTES panel. Hold it for 1s;
 it shows QUEUED once TD takes it (TD doesn't report whether the upload itself
 worked), and the deck reads NOTES offline for a few seconds while TD uploads.
+With `sheetUrl` (the sheet's link) in the block, a tap on PUSH opens the sheet
+on the deck's Mac instead, on the show's tab when NOTES' status reports
+`google_worksheet_gid`.
 
 ## Keeping secrets out
 

@@ -51,6 +51,11 @@ export interface NotesConfig {
   port: number;
   /** Sent as X-API-Key, when the NOTES API has one set. */
   apiKey?: string;
+  /**
+   * The notes Google Sheet's link: tapping PUSH opens it on this Mac, on the
+   * show's tab when NOTES' status reports `google_worksheet_gid`.
+   */
+  sheetUrl?: string;
 }
 
 /**
@@ -58,7 +63,7 @@ export interface NotesConfig {
  * prompts): macmon and Macs Fan Control have to be installed there.
  */
 export interface RemoteSystemConfig extends SshTarget {
-  /** Shown before each key's title; the host if left out. */
+  /** Shown before each key's title; that Mac's computer name if left out. */
   name?: string;
   /** Main's key for FANS; TEMP and LOAD go on the next two keys to its right. */
   at?: [row: number, column: number];

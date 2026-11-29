@@ -138,7 +138,7 @@ function configServices(local: LocalConfig) {
   const notes = local.notes && poll(new NotesRecorder(local.notes));
   // Another Mac's stats and fans over SSH, when the config has a `remoteSystem` block.
   const remote = local.remoteSystem && {
-    name: local.remoteSystem.name ?? local.remoteSystem.host,
+    name: local.remoteSystem.name,
     system: new SystemStats({ remote: local.remoteSystem }),
     fans: new FanControl(local.remoteSystem),
   };
@@ -275,15 +275,18 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
     ...(notes ? [guard('NOTES REC', notes)] : []),
   ];
 
-  const page = (name: string, build: (put: (key: number, widget: Widget) => void) => void) =>
-    pager.page(name, (put) => {
-      putLocal(name, put);
+  // `put` places a built-in button, after the config's moves for its page;
+  // `place` puts a button exactly where the config said, unmoved.
+  type Put = (key: number, widget: Widget) => void;
+  const page = (name: string, build: (put: Put, place: Put) => void) =>
+    pager.page(name, (place) => {
+      putLocal(name, place);
       // The config's moves for this page, from one built-in key to another.
       const moved = new Map((local.moves ?? []).filter((m) => m.page === name).map((m) => [key(...m.from), key(...m.to)]));
-      build((k, widget) => put(moved.get(k) ?? k, widget));
+      build((k, widget) => place(moved.get(k) ?? k, widget), place);
     });
 
-  page('Main', (put) => {
+  page('Main', (put, place) => {
     // Top left: either copies of the SDI monitor's keys, or monitor presets
     // that switch several monitors at once. The presets are built around the
     // Dells, so they go when a config drops them.
@@ -319,7 +322,7 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
     if (notes) {
       put(key(2, 0), new RecordButton(notes, { label: 'REC' }));
       // NOTES' Push to Google, held for a second.
-      put(key(2, 1), new GooglePushButton(notes));
+      put(key(2, 1), new GooglePushButton(notes, { sheetUrl: local.notes?.sheetUrl }));
     }
 
     put(key(3, 0), new SleepButton(standby));
@@ -327,12 +330,13 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
     put(key(3, 5), new LinkButton({ url: 'http://localhost:9902/' }, { label: 'WEB DECK', icon: 'http://localhost:9902/favicon.svg' }));
 
     // Another Mac's FANS / TEMP / LOAD, left to right from its `at` (default:
-    // under this Mac's). Last, so built-in keys win a key they share.
+    // under this Mac's). Last, so built-in keys win a key they share. Placed
+    // as the config says, since `moves` are for built-in buttons.
     if (remote) {
       const [row, col] = local.remoteSystem?.at ?? [1, 5];
-      put(key(row, col), new FanKey(remote.system, remote.fans, remote.name));
-      put(key(row, col + 1), new TempKey(remote.system, remote.name));
-      put(key(row, col + 2), new LoadKey(remote.system, remote.name));
+      place(key(row, col), new FanKey(remote.system, remote.fans, remote.name));
+      place(key(row, col + 1), new TempKey(remote.system, remote.name));
+      place(key(row, col + 2), new LoadKey(remote.system, remote.name));
     }
   });
 

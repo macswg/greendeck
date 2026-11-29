@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { remoteCommand, sshArgs, sshProblem, type SshTarget } from './ssh.ts';
+import { remoteCommand, runner, sshArgs, sshProblem, type SshTarget } from './ssh.ts';
 
 export interface SystemSample {
   cpuTemp: number;
@@ -26,6 +26,8 @@ export class SystemStats {
   readonly history = { cpuTemp: [] as number[], gpuTemp: [] as number[], ram: [] as number[], cpu: [] as number[] };
   /** The Mac this reads, when it isn't this one. */
   readonly remote: SshTarget | undefined;
+  /** That Mac's computer name (as in its Sharing settings), once it's been asked. */
+  machineName: string | undefined;
   /** Why there's no data, if there isn't (e.g. macmon not installed). */
   problem: string | undefined;
 
@@ -43,6 +45,15 @@ export class SystemStats {
     this.#stopped = false;
     const argv = ['macmon', 'pipe', '-i', String(this.#intervalMs)];
     const remote = this.remote;
+    if (remote && !this.machineName) {
+      runner(remote)(['scutil', '--get', 'ComputerName']).then(
+        (name) => {
+          this.machineName = name.trim() || undefined;
+          this.#notify();
+        },
+        () => {}, // asked again on the next (re)start
+      );
+    }
     const child = remote
       ? spawn('ssh', [...sshArgs(remote), remoteCommand(argv)], { stdio: ['ignore', 'pipe', 'ignore'] })
       : spawn(argv[0]!, argv.slice(1), { stdio: ['ignore', 'pipe', 'ignore'] });

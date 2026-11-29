@@ -130,9 +130,14 @@ abstract class SystemWidget extends Widget {
     this.name = name;
   }
 
-  /** The key's title, with the machine's name when it has one. */
+  /**
+   * The key's title. A remote machine's keys lead with its name: the one
+   * given, else its computer name, else its host.
+   */
   protected title(base: string): string {
-    return this.name ? `${this.name} ${base}` : base;
+    const remote = this.stats.remote;
+    const name = this.name ?? (remote && (this.stats.machineName ?? remote.host));
+    return name ? `${name} ${base}` : base;
   }
 
   mount(): void {

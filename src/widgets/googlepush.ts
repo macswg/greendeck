@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { Path2D, type SKRSContext2D } from '@napi-rs/canvas';
 import { Widget } from '../widget.ts';
 import { colors, keyFace, text } from '../draw.ts';
@@ -37,19 +38,31 @@ function drawSheetsIcon(ctx: SKRSContext2D, cx: number, cy: number, height: numb
 /**
  * The Google Sheets icon key: the NOTES "Push to Google" button. Hold for a second, so a stray tap
  * doesn't push; then it shows QUEUED once TD takes it (or FAILED). TD
- * uploads after replying and doesn't report how that went.
+ * uploads after replying and doesn't report how that went. A tap opens the
+ * notes sheet on this Mac, when the config gives its link.
  */
 export class GooglePushButton extends Widget {
   #notes: NotesRecorder;
+  #sheetUrl: string | undefined;
   #hold: Hold;
+  #pressedAt = 0;
+  #holdFired = false;
   #result: PushResult | undefined;
   #resultTimer: NodeJS.Timeout | undefined;
   #unsubscribe: (() => void) | undefined;
 
-  constructor(notes: NotesRecorder) {
+  constructor(notes: NotesRecorder, opts: { sheetUrl?: string } = {}) {
     super();
     this.#notes = notes;
-    this.#hold = new Hold(1000, () => void this.#push(), () => this.invalidate());
+    this.#sheetUrl = opts.sheetUrl;
+    this.#hold = new Hold(
+      1000,
+      () => {
+        this.#holdFired = true;
+        void this.#push();
+      },
+      () => this.invalidate(),
+    );
   }
 
   mount(): void {
@@ -63,11 +76,25 @@ export class GooglePushButton extends Widget {
   }
 
   onDown(): void {
+    this.#pressedAt = performance.now();
+    this.#holdFired = false;
     if (!this.#notes.online || this.#result === 'sending') return;
     this.#hold.start();
   }
 
   onUp(): void {
+    if (this.#holdFired) return;
+    // A tap opens the sheet (even with NOTES offline); a hold let go early
+    // just cancels, with a HOLD reminder.
+    if (this.#sheetUrl && performance.now() - this.#pressedAt < 400) {
+      this.#hold.cancel();
+      this.invalidate();
+      // Straight to this show's tab when NOTES says which one it is.
+      const gid = this.#notes.state?.google_worksheet_gid;
+      const url = gid != null && gid !== '' ? `${this.#sheetUrl.split('#')[0]}#gid=${gid}` : this.#sheetUrl;
+      execFile('open', [url], (err) => err && console.error(`open ${url}:`, err.message));
+      return;
+    }
     this.#hold.release();
   }
 

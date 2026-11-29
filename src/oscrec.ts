@@ -212,6 +212,8 @@ export class GreenalyzerRecorder extends HttpRecorder<GreenalyzerStatus> {
 /** What the NOTES TD's GET /api/status reports (the fields used here). */
 export interface NotesStatus {
   recording: boolean;
+  /** The worksheet (tab) Push to Google writes to, by its gid, when NOTES reports it. */
+  google_worksheet_gid?: number | string;
 }
 
 /**

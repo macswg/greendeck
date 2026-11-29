@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas';
+import { createCanvas, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas';
 import { Widget } from '../widget.ts';
 import { colors, roundedFill, text } from '../draw.ts';
 
@@ -13,10 +14,21 @@ export type LinkTarget = { url: string } | { app: string };
 
 export interface LinkOptions {
   label?: string;
-  /** Icon image URL(s), tried in order. Apps default to their own icon. */
+  /**
+   * Icon image URL(s), tried in order. Apps default to their own icon. A
+   * path instead of a URL is a local file (relative to the greendeck folder,
+   * or starting with ~/), for sites whose icon sits behind a login.
+   */
   icon?: string | string[];
   /** Hide the label once the icon has loaded (it still shows if the icon can't). */
   iconOnly?: boolean;
+  /**
+   * The key's face colour, solid: a CSS colour, or "icon" for the colour of
+   * the icon's top-left pixel, so an icon on a flat background blends in.
+   */
+  background?: string;
+  /** Put the label above the icon, a little larger, instead of small below it. */
+  labelOnTop?: boolean;
 }
 
 /**
@@ -28,6 +40,9 @@ export class LinkButton extends Widget {
   #label: string;
   #icon: Image | undefined;
   #iconOnly: boolean;
+  #background: string | undefined;
+  #labelOnTop: boolean;
+  #face: string | undefined;
   #flashUntil = 0;
 
   constructor(target: LinkTarget, opts: LinkOptions = {}) {
@@ -35,6 +50,11 @@ export class LinkButton extends Widget {
     this.#target = target;
     this.#label = opts.label ?? ('url' in target ? new URL(target.url).hostname : target.app.split('/').pop()!.replace(/\.app$/, ''));
     this.#iconOnly = opts.iconOnly ?? false;
+    this.#background = opts.background;
+    this.#labelOnTop = opts.labelOnTop ?? false;
+    // A colour given here is drawn like any lit face (see roundedFill); "icon"
+    // is set once the icon loads, as opaque rgba() so it matches exactly.
+    if (opts.background && opts.background !== 'icon') this.#face = opts.background;
     void this.#loadIcon(opts.icon);
   }
 
@@ -50,6 +70,7 @@ export class LinkButton extends Widget {
         const urls = icon === undefined && 'url' in this.#target ? [new URL('/favicon.ico', this.#target.url).href] : [icon ?? []].flat();
         this.#icon = await firstImage(urls);
       }
+      if (this.#background === 'icon') this.#face = cornerColor(this.#icon);
       if (retryMs > 30_000) console.log(`link ${this.#label}: icon loaded`);
       this.invalidate();
     } catch (err) {
@@ -67,7 +88,7 @@ export class LinkButton extends Widget {
   }
 
   render(ctx: SKRSContext2D, s: number): void {
-    roundedFill(ctx, s, performance.now() < this.#flashUntil ? '#3a3a3a' : colors.bg);
+    roundedFill(ctx, s, performance.now() < this.#flashUntil ? '#3a3a3a' : (this.#face ?? colors.bg));
     if (!this.#icon) {
       text(ctx, this.#label, s / 2, s / 2, { size: 16, maxWidth: s - 12 });
       return;
@@ -78,16 +99,42 @@ export class LinkButton extends Widget {
       return;
     }
     const size = s * 0.52;
+    if (this.#labelOnTop) {
+      // Big, a word to a line (two lines at most), with the icon below.
+      const words = this.#label.split(/\s+/);
+      const lines = words.length > 1 ? [words[0]!, words.slice(1).join(' ')] : words;
+      const top = lines.length > 1 ? 0.17 : 0.2;
+      lines.forEach((line, i) => text(ctx, line, s / 2, s * (top + i * 0.19), { size: 17, maxWidth: s - 10, color: colors.text }));
+      const small = s * 0.4;
+      ctx.drawImage(this.#icon, (s - small) / 2, s * (lines.length > 1 ? 0.5 : 0.36), small, small);
+      return;
+    }
     ctx.drawImage(this.#icon, (s - size) / 2, s * 0.12, size, size);
     text(ctx, this.#label, s / 2, s * 0.8, { size: 11, maxWidth: s - 10, weight: 'normal', color: colors.dim });
   }
 }
 
-/** The first of these image URLs that loads. */
+/** An image's top-left pixel, as an opaque rgba() colour. */
+function cornerColor(image: Image): string {
+  const canvas = createCanvas(1, 1);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return `rgba(${r}, ${g}, ${b}, 1)`;
+}
+
+/** A local icon path: `~/...`, absolute, or relative to the greendeck folder. */
+function localPath(path: string): string {
+  if (path.startsWith('~/')) return join(homedir(), path.slice(2));
+  return path.startsWith('/') ? path : fileURLToPath(new URL(`../../${path}`, import.meta.url));
+}
+
+/** The first of these image URLs (or local paths) that loads. */
 async function firstImage(urls: string[]): Promise<Image> {
   let last: unknown = new Error('no icon URL');
   for (const url of urls) {
     try {
+      if (!/^https?:/.test(url)) return await loadImage(await readFile(localPath(url)));
       const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
       let data = Buffer.from(await res.arrayBuffer());
