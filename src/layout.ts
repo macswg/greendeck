@@ -354,7 +354,9 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
     if (windows) {
       const [row, col] = local.windowsSystem?.at ?? [2, 3];
       const half = (part: number) => windows.background && { image: windows.background, part, of: 2 };
-      place(key(row, col), new TempKey(windows.system, windows.name, half(0)));
+      const { host, port } = windows.system.remote;
+      const page = `http://${host}:${port ?? 8085}/`;
+      place(key(row, col), new TempKey(windows.system, windows.name, half(0), page));
       place(key(row, col + 1), new LoadKey(windows.system, windows.name, half(1)));
     }
   });

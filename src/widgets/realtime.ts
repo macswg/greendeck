@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { cpus } from 'node:os';
 import type { Image, SKRSContext2D } from '@napi-rs/canvas';
 import { Widget } from '../widget.ts';
@@ -198,9 +199,23 @@ function reading(ctx: SKRSContext2D, s: number, label: string, value: string, co
 
 /**
  * CPU and GPU temperature (°C) on one key, each with its own history line.
- * Each reading turns amber when warm (70°) and red when hot (90°).
+ * Each reading turns amber when warm (70°) and red when hot (90°). A Windows
+ * machine's key opens its LibreHardwareMonitor web page when pressed.
  */
 export class TempKey extends SystemWidget {
+  /** A page to open when the key is pressed, e.g. the machine's LibreHardwareMonitor. */
+  #opens: string | undefined;
+
+  constructor(stats: StatsSource, name?: string, backdrop?: Backdrop, opens?: string) {
+    super(stats, name, backdrop);
+    this.#opens = opens;
+  }
+
+  onDown(): void {
+    const url = this.#opens;
+    if (url) execFile('open', [url], (err) => err && console.error(`open ${url}:`, err.message));
+  }
+
   render(ctx: SKRSContext2D, s: number): void {
     this.face(ctx, s);
     const { cpuTemp, gpuTemp } = this.stats.history;

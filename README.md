@@ -163,7 +163,8 @@ half, LOAD its right, so a dark 2:1 crop of that machine's wallpaper works
 well. There's
 no FANS key, since there's no Macs Fan Control to switch. The keys read
 `no LHM` when the machine answers but the web server is off, and `offline`
-when it doesn't answer.
+when it doesn't answer. Pressing TEMP opens LibreHardwareMonitor's web page
+(`http://host:port/`) in your browser.
 
 ## Browser deck on Tailscale
 
