@@ -175,6 +175,38 @@ abstract class SystemWidget<S extends StatsSource = StatsSource> extends Widget 
     return name ? `${name} ${base}` : base;
   }
 
+  /**
+   * A remote machine that isn't answering (or can't be read) gets its own
+   * face instead of readings: the key dimmed, no stale history lines, the
+   * problem in large type, and how long ago it was last heard from. `offline`
+   * is grey (the machine is just off); anything else (`no LHM`, `no ssh`,
+   * `no macmon`) is amber, since it's something to fix on that machine.
+   * Returns whether it drew it.
+   */
+  protected down(ctx: SKRSContext2D, s: number, base: string): boolean {
+    const { remote, problem, latest, lastSeen } = this.stats;
+    if (!remote || problem === undefined || latest) return false;
+    this.face(ctx, s);
+    roundedFill(ctx, s, 'rgba(0, 0, 0, 0.6)');
+    const offline = problem === 'offline';
+    const color = offline ? colors.dim : colors.pending;
+    // A dashed outline, so it reads as "not there" at a glance.
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.roundRect(6, 6, s - 12, s - 12, 10);
+    ctx.stroke();
+    ctx.restore();
+    text(ctx, this.title(base), s / 2, s * 0.16, { size: 11, maxWidth: s - 16, color: colors.dim });
+    text(ctx, problem.toUpperCase(), s / 2, s * 0.47, { size: 17, maxWidth: s - 16, color: offline ? colors.text : colors.pending });
+    if (lastSeen !== undefined) {
+      text(ctx, `seen ${ago(Date.now() - lastSeen)}`, s / 2, s * 0.74, { size: 11, maxWidth: s - 16, weight: 'normal', color: colors.dim });
+    }
+    return true;
+  }
+
   mount(): void {
     this.#unsubscribe = this.stats.subscribe(() => this.invalidate());
   }
@@ -182,6 +214,15 @@ abstract class SystemWidget<S extends StatsSource = StatsSource> extends Widget 
   unmount(): void {
     this.#unsubscribe?.();
   }
+}
+
+/** A duration, roughly: "12s ago", "4m ago", "2h ago", "3d ago". */
+function ago(ms: number): string {
+  const sec = Math.max(0, Math.round(ms / 1000));
+  if (sec < 60) return `${sec}s ago`;
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
+  return `${Math.floor(sec / 86400)}d ago`;
 }
 
 /** One "LABEL  value" line of a two-reading key. */
@@ -217,6 +258,7 @@ export class TempKey extends SystemWidget {
   }
 
   render(ctx: SKRSContext2D, s: number): void {
+    if (this.down(ctx, s, 'TEMP')) return;
     this.face(ctx, s);
     const { cpuTemp, gpuTemp } = this.stats.history;
     const cpu = cpuTemp.at(-1);
@@ -275,6 +317,7 @@ export class LoadKey extends SystemWidget {
   }
 
   render(ctx: SKRSContext2D, s: number): void {
+    if (this.down(ctx, s, 'LOAD')) return;
     this.face(ctx, s);
     const cpu = this.#cpu.at(-1);
     const sample = this.stats.latest;

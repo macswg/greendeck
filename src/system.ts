@@ -23,6 +23,8 @@ export interface StatsSource {
   readonly remote: { host: string } | undefined;
   readonly machineName: string | undefined;
   readonly problem: string | undefined;
+  /** When the last sample arrived (ms since epoch), if one ever has. */
+  readonly lastSeen: number | undefined;
   subscribe(fn: () => void): () => void;
 }
 
@@ -41,6 +43,7 @@ export class SystemStats implements StatsSource {
   machineName: string | undefined;
   /** Why there's no data, if there isn't (e.g. macmon not installed). */
   problem: string | undefined;
+  lastSeen: number | undefined;
 
   #intervalMs: number;
   #child: ChildProcess | undefined;
@@ -125,6 +128,7 @@ export class SystemStats implements StatsSource {
       fans: (raw.fans ?? []).map((f) => ({ rpm: f.rpm ?? 0, maxRpm: f.max_rpm ?? 0 })),
     };
     this.latest = sample;
+    this.lastSeen = Date.now();
     this.problem = undefined;
     pushHistory(this.history, sample);
     this.#notify();

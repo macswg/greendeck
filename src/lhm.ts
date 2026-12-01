@@ -40,6 +40,7 @@ export class LhmStats implements StatsSource {
   /** The machine's name, as LibreHardwareMonitor reports it. */
   machineName: string | undefined;
   problem: string | undefined;
+  lastSeen: number | undefined;
 
   #url: string;
   #timer: NodeJS.Timeout | undefined;
@@ -119,6 +120,7 @@ export class LhmStats implements StatsSource {
       fans: [],
     };
     this.latest = sample;
+    this.lastSeen = Date.now();
     this.problem = undefined;
     pushHistory(this.history, sample);
     this.#notify();
