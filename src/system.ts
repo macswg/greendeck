@@ -15,13 +15,24 @@ export interface SystemSample {
 
 const HISTORY = 48;
 
+/** What the TEMP and LOAD keys read: macmon here or on another Mac, or a Windows machine's LibreHardwareMonitor. */
+export interface StatsSource {
+  readonly latest: SystemSample | undefined;
+  readonly history: { cpuTemp: number[]; gpuTemp: number[]; ram: number[]; cpu: number[] };
+  /** The machine read, when it isn't this one. */
+  readonly remote: { host: string } | undefined;
+  readonly machineName: string | undefined;
+  readonly problem: string | undefined;
+  subscribe(fn: () => void): () => void;
+}
+
 /**
  * Temperatures and memory for the deck, from macmon (`brew install macmon`),
  * which reads Apple Silicon sensors without sudo. One macmon process streams
  * a JSON sample a second for every key that shows these; it's restarted if it
  * exits. With `remote`, macmon runs on another Mac over SSH instead.
  */
-export class SystemStats {
+export class SystemStats implements StatsSource {
   latest: SystemSample | undefined;
   readonly history = { cpuTemp: [] as number[], gpuTemp: [] as number[], ram: [] as number[], cpu: [] as number[] };
   /** The Mac this reads, when it isn't this one. */
@@ -115,16 +126,21 @@ export class SystemStats {
     };
     this.latest = sample;
     this.problem = undefined;
-    push(this.history.cpuTemp, sample.cpuTemp);
-    push(this.history.gpuTemp, sample.gpuTemp);
-    push(this.history.ram, (sample.ramUsed / sample.ramTotal) * 100);
-    push(this.history.cpu, sample.cpu);
+    pushHistory(this.history, sample);
     this.#notify();
   }
 
   #notify(): void {
     for (const fn of this.#listeners) fn();
   }
+}
+
+/** Adds a sample's readings to the history lines. */
+export function pushHistory(history: StatsSource['history'], sample: SystemSample): void {
+  push(history.cpuTemp, sample.cpuTemp);
+  push(history.gpuTemp, sample.gpuTemp);
+  push(history.ram, (sample.ramUsed / sample.ramTotal) * 100);
+  push(history.cpu, sample.cpu);
 }
 
 function push(list: number[], value: number): void {

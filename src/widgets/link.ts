@@ -124,6 +124,11 @@ function cornerColor(image: Image): string {
 }
 
 /** A local icon path: `~/...`, absolute, or relative to the greendeck folder. */
+/** An image file, by path from the greendeck folder (or absolute, or ~/). */
+export async function loadLocalImage(path: string): Promise<Image> {
+  return loadImage(await readFile(localPath(path)));
+}
+
 function localPath(path: string): string {
   if (path.startsWith('~/')) return join(homedir(), path.slice(2));
   return path.startsWith('/') ? path : fileURLToPath(new URL(`../../${path}`, import.meta.url));

@@ -142,6 +142,29 @@ FANS key's [row, column], with TEMP and LOAD to its right. The keys read
 `no ssh` until the SSH login works, `no macmon` if macmon is missing, and
 `offline` while the connection keeps dropping.
 
+## A Windows machine's stats
+
+A `windowsSystem` block adds TEMP and LOAD keys for a Windows machine on Main,
+read from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
+over HTTP:
+
+```json
+"windowsSystem": { "host": "my-pc", "name": "PC", "at": [2, 3], "background": "configs/icons/pc-keys.png" }
+```
+
+On that machine, run LibreHardwareMonitor (as administrator, so it can read
+the CPU sensors) and turn on Options → Remote Web Server (port 8085, or set
+`port`), and let Windows Firewall allow it. TEMP shows the CPU and the
+dedicated GPU (the integrated one when there isn't one), LOAD the CPU and RAM.
+`at` is TEMP's [row, column], with LOAD to its right (default [2, 3]).
+`background` is an image file (a path from this folder, like
+`configs/icons/pc-keys.png`) spread across both keys: TEMP gets its left
+half, LOAD its right, so a dark 2:1 crop of that machine's wallpaper works
+well. There's
+no FANS key, since there's no Macs Fan Control to switch. The keys read
+`no LHM` when the machine answers but the web server is off, and `offline`
+when it doesn't answer.
+
 ## Browser deck on Tailscale
 
 To use the browser deck from your other devices, share it on your tailnet (HTTPS,

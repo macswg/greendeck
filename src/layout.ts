@@ -6,6 +6,7 @@ import { SharedStandby } from './sleep.ts';
 import { ClaudeSessions } from './claude.ts';
 import { FanControl } from './fans.ts';
 import { SystemStats } from './system.ts';
+import { LhmStats } from './lhm.ts';
 import type { Engine } from './engine.ts';
 import { MicLevel } from './mic.ts';
 import { Pager } from './pages.ts';
@@ -21,7 +22,7 @@ import { themesFor, Wallpaper } from './wallpaper.ts';
 import { ClaudeKey, ClaudeSlot } from './widgets/claude.ts';
 import { EndOfDayButton } from './widgets/endofday.ts';
 import { LatencyTester } from './widgets/latency.ts';
-import { LinkButton } from './widgets/link.ts';
+import { LinkButton, loadLocalImage } from './widgets/link.ts';
 import { MicGainButton, MicMeterSegment, MicReadout } from './widgets/mic.ts';
 import { ConfigButton, ConfigChoice, ConfigLink, ConfirmSwitch, type Guard } from './widgets/config.ts';
 import { PageArrow, PageLink, PageTitle } from './widgets/nav.ts';
@@ -144,12 +145,20 @@ function configServices(local: LocalConfig) {
   };
   remote?.system.start();
   remote?.fans.start();
+  // A Windows machine's stats from its LibreHardwareMonitor, when the config has a `windowsSystem` block.
+  const windows = local.windowsSystem && {
+    name: local.windowsSystem.name,
+    system: new LhmStats(local.windowsSystem),
+    background: local.windowsSystem.background ? loadLocalImage(local.windowsSystem.background) : undefined,
+  };
+  windows?.system.start();
   return {
-    local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes, remote,
+    local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes, remote, windows,
     stop: () => {
       polling.forEach((service) => service.stopPolling());
       remote?.system.stop();
       remote?.fans.stop();
+      windows?.system.stop();
     },
   };
 }
@@ -178,6 +187,9 @@ function configServices(local: LocalConfig) {
  *   CONFIG shows the config in use and opens the Config page.
  *   A `remoteSystem` config adds another Mac's FANS / TEMP / LOAD keys,
  *   read over SSH, on Main's second row (columns 5-7) unless it says where.
+ *   A `windowsSystem` config adds a Windows machine's TEMP / LOAD keys, from
+ *   its LibreHardwareMonitor, on Main's third row (columns 3-4) unless it
+ *   says where.
  *   Presets (top left) switch several monitors at once. MON-SHOW puts MON 1
  *   on DP, MON 2 on HDMI and the SDI monitor on SDI 1; MON-TB puts both
  *   Dells on Thunderbolt.
@@ -231,7 +243,7 @@ function configServices(local: LocalConfig) {
  *   this page is showing.
  */
 export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient, wallpaper, claude, brightness, standby, system, fans, mic, positions }: Services): Pager {
-  const { local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes, remote } = configs.current;
+  const { local, sdi, tallies, tdApi, oscRecorder, greenalyzer, notes, remote, windows } = configs.current;
   const key = (row: number, col: number) => row * 8 + col;
   const hasDells = local.monitors?.dells !== false;
 
@@ -337,6 +349,13 @@ export function layout(engine: Engine, { push, mon1, mon2, configs, td, ambient,
       place(key(row, col), new FanKey(remote.system, remote.fans, remote.name));
       place(key(row, col + 1), new TempKey(remote.system, remote.name));
       place(key(row, col + 2), new LoadKey(remote.system, remote.name));
+    }
+    // A Windows machine's TEMP / LOAD, from its `at` (default: third row, columns 3-4).
+    if (windows) {
+      const [row, col] = local.windowsSystem?.at ?? [2, 3];
+      const half = (part: number) => windows.background && { image: windows.background, part, of: 2 };
+      place(key(row, col), new TempKey(windows.system, windows.name, half(0)));
+      place(key(row, col + 1), new LoadKey(windows.system, windows.name, half(1)));
     }
   });
 

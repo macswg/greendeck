@@ -70,6 +70,25 @@ export interface RemoteSystemConfig extends SshTarget {
 }
 
 /**
+ * A Windows machine's TEMP / LOAD keys, read from LibreHardwareMonitor's
+ * Remote Web Server (Options → Remote Web Server, default port 8085).
+ */
+export interface WindowsSystemConfig {
+  host: string;
+  port?: number;
+  /** Shown before each key's title; the machine's name if left out. */
+  name?: string;
+  /** Main's key for TEMP; LOAD goes on the key to its right. */
+  at?: [row: number, column: number];
+  /**
+   * An image (path from the greendeck folder, or absolute / ~/) spread
+   * across both keys, TEMP on its left half and LOAD on its right. Best 2:1
+   * and dark, so the readings stay legible.
+   */
+  background?: string;
+}
+
+/**
  * Personal buttons (your own sites, apps and machines) live in local,
  * git-ignored files so they never end up in the public repo: one per setup
  * you switch between (the Config page on the deck), as configs/<name>.json.
@@ -109,6 +128,8 @@ export interface LocalConfig {
   notes?: NotesConfig;
   /** When set, Main gets another Mac's FANS / TEMP / LOAD keys, beside this one's. */
   remoteSystem?: RemoteSystemConfig;
+  /** When set, Main gets a Windows machine's TEMP / LOAD keys, from its LibreHardwareMonitor. */
+  windowsSystem?: WindowsSystemConfig;
   /**
    * Which themes the Themes page offers, by id: `hide` drops built-in ones,
    * `add` brings in optional ones (like "eagles").

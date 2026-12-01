@@ -1,12 +1,12 @@
 import { cpus } from 'node:os';
-import type { SKRSContext2D } from '@napi-rs/canvas';
+import type { Image, SKRSContext2D } from '@napi-rs/canvas';
 import { Widget } from '../widget.ts';
 import { colors, FONT, keyFace, roundedFill, sparkline, text } from '../draw.ts';
 import type { FanControl } from '../fans.ts';
 import { drawHoldBar, drawHoldHint, Hold } from '../hold.ts';
 import type { Engine } from '../engine.ts';
 import type { PushHub } from '../push.ts';
-import type { SystemStats } from '../system.ts';
+import type { StatsSource, SystemStats } from '../system.ts';
 
 /** HH:MM:SS, redrawn on each second boundary. */
 export class Clock extends Widget {
@@ -118,16 +118,50 @@ export class EngineStatsWidget extends Widget {
   }
 }
 
-abstract class SystemWidget extends Widget {
-  protected stats: SystemStats;
+/**
+ * An image spread across several keys side by side: each key draws its
+ * `part` of `of` equal slices, left to right.
+ */
+export interface Backdrop {
+  image: Promise<Image>;
+  part: number;
+  of: number;
+}
+
+abstract class SystemWidget<S extends StatsSource = StatsSource> extends Widget {
+  protected stats: S;
   /** The machine's name, shown before the key's title, for a remote machine. */
   protected name: string | undefined;
   #unsubscribe: (() => void) | undefined;
+  #backdrop: Backdrop | undefined;
+  #image: Image | undefined;
 
-  constructor(stats: SystemStats, name?: string) {
+  constructor(stats: S, name?: string, backdrop?: Backdrop) {
     super();
     this.stats = stats;
     this.name = name;
+    this.#backdrop = backdrop;
+    backdrop?.image.then(
+      (image) => {
+        this.#image = image;
+        this.invalidate();
+      },
+      (err) => console.error('key background:', (err as Error).message),
+    );
+  }
+
+  /** The key's face: its slice of the backdrop when there is one, else the usual translucent black. */
+  protected face(ctx: SKRSContext2D, s: number): void {
+    const image = this.#image;
+    const backdrop = this.#backdrop;
+    if (!image || !backdrop) return roundedFill(ctx, s, colors.bg);
+    const w = image.width / backdrop.of;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(4, 4, s - 8, s - 8, 12);
+    ctx.clip();
+    ctx.drawImage(image, w * backdrop.part, 0, w, image.height, 4, 4, s - 8, s - 8);
+    ctx.restore();
   }
 
   /**
@@ -168,7 +202,7 @@ function reading(ctx: SKRSContext2D, s: number, label: string, value: string, co
  */
 export class TempKey extends SystemWidget {
   render(ctx: SKRSContext2D, s: number): void {
-    roundedFill(ctx, s, colors.bg);
+    this.face(ctx, s);
     const { cpuTemp, gpuTemp } = this.stats.history;
     const cpu = cpuTemp.at(-1);
     const gpu = gpuTemp.at(-1);
@@ -194,7 +228,8 @@ export class TempKey extends SystemWidget {
 /**
  * CPU usage and RAM in use on one key, each with its own history line. CPU
  * turns red above 80%; RAM amber above 85% and red above 95%. This Mac's CPU
- * is read here twice a second; a remote machine's comes from its macmon.
+ * is read here twice a second; a remote machine's comes from its macmon or
+ * LibreHardwareMonitor.
  */
 export class LoadKey extends SystemWidget {
   #local: number[] = [];
@@ -225,7 +260,7 @@ export class LoadKey extends SystemWidget {
   }
 
   render(ctx: SKRSContext2D, s: number): void {
-    roundedFill(ctx, s, colors.bg);
+    this.face(ctx, s);
     const cpu = this.#cpu.at(-1);
     const sample = this.stats.latest;
     const ram = sample && Number.isFinite(sample.ramUsed) ? (sample.ramUsed / sample.ramTotal) * 100 : undefined;
@@ -248,7 +283,7 @@ export class LoadKey extends SystemWidget {
  * Black on Automatic, orange on Full blast (loud in the room, but on purpose,
  * so not an alarm red). Shows the app's active preset and the live fan speed.
  */
-export class FanKey extends SystemWidget {
+export class FanKey extends SystemWidget<SystemStats> {
   #fans: FanControl;
   #hold: Hold;
   #unsubscribeFans: (() => void) | undefined;
