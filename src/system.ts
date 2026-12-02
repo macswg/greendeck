@@ -10,6 +10,8 @@ export interface SystemSample {
   swapUsed: number;
   /** CPU busy %, from macmon (used for a remote machine; this Mac's LOAD key reads its own CPU times). */
   cpu: number;
+  /** GPU busy %, where the source reports it (LibreHardwareMonitor); NaN otherwise. */
+  gpu: number;
   fans: { rpm: number; maxRpm: number }[];
 }
 
@@ -18,7 +20,7 @@ const HISTORY = 48;
 /** What the TEMP and LOAD keys read: macmon here or on another Mac, or a Windows machine's LibreHardwareMonitor. */
 export interface StatsSource {
   readonly latest: SystemSample | undefined;
-  readonly history: { cpuTemp: number[]; gpuTemp: number[]; ram: number[]; cpu: number[] };
+  readonly history: { cpuTemp: number[]; gpuTemp: number[]; ram: number[]; cpu: number[]; gpu: number[] };
   /** The machine read, when it isn't this one. */
   readonly remote: { host: string } | undefined;
   readonly machineName: string | undefined;
@@ -36,7 +38,7 @@ export interface StatsSource {
  */
 export class SystemStats implements StatsSource {
   latest: SystemSample | undefined;
-  readonly history = { cpuTemp: [] as number[], gpuTemp: [] as number[], ram: [] as number[], cpu: [] as number[] };
+  readonly history = { cpuTemp: [] as number[], gpuTemp: [] as number[], ram: [] as number[], cpu: [] as number[], gpu: [] as number[] };
   /** The Mac this reads, when it isn't this one. */
   readonly remote: SshTarget | undefined;
   /** That Mac's computer name (as in its Sharing settings), once it's been asked. */
@@ -125,6 +127,7 @@ export class SystemStats implements StatsSource {
       ramTotal: mem.ram_total ?? NaN,
       swapUsed: mem.swap_usage ?? 0,
       cpu: (raw.cpu_active_ratio ?? raw.cpu_usage_pct ?? NaN) * 100,
+      gpu: NaN,
       fans: (raw.fans ?? []).map((f) => ({ rpm: f.rpm ?? 0, maxRpm: f.max_rpm ?? 0 })),
     };
     this.latest = sample;
@@ -145,6 +148,7 @@ export function pushHistory(history: StatsSource['history'], sample: SystemSampl
   push(history.gpuTemp, sample.gpuTemp);
   push(history.ram, (sample.ramUsed / sample.ramTotal) * 100);
   push(history.cpu, sample.cpu);
+  push(history.gpu, sample.gpu);
 }
 
 function push(list: number[], value: number): void {

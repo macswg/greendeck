@@ -155,7 +155,8 @@ over HTTP:
 On that machine, run LibreHardwareMonitor (as administrator, so it can read
 the CPU sensors) and turn on Options → Remote Web Server (port 8085, or set
 `port`), and let Windows Firewall allow it. TEMP shows the CPU and the
-dedicated GPU (the integrated one when there isn't one), LOAD the CPU and RAM.
+dedicated GPU (the integrated one when there isn't one), LOAD the CPU, GPU
+and RAM.
 `at` is TEMP's [row, column], with LOAD to its right (default [2, 3]).
 `background` is an image file (a path from this folder, like
 `configs/icons/pc-keys.png`) spread across both keys: TEMP gets its left

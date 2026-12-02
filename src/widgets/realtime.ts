@@ -226,13 +226,13 @@ function ago(ms: number): string {
 }
 
 /** One "LABEL  value" line of a two-reading key. */
-function reading(ctx: SKRSContext2D, s: number, label: string, value: string, color: string, y: number): void {
+function reading(ctx: SKRSContext2D, s: number, label: string, value: string, color: string, y: number, size = 20): void {
   ctx.textBaseline = 'middle';
   ctx.font = `normal 11px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = colors.dim;
   ctx.fillText(label, 12, y);
-  ctx.font = `bold 20px ${FONT}`;
+  ctx.font = `bold ${size}px ${FONT}`;
   ctx.textAlign = 'right';
   ctx.fillStyle = color;
   ctx.fillText(value, s - 10, y);
@@ -283,10 +283,11 @@ export class TempKey extends SystemWidget {
 }
 
 /**
- * CPU usage and RAM in use on one key, each with its own history line. CPU
- * turns red above 80%; RAM amber above 85% and red above 95%. This Mac's CPU
- * is read here twice a second; a remote machine's comes from its macmon or
- * LibreHardwareMonitor.
+ * CPU usage and RAM in use on one key, each with its own history line, plus
+ * GPU usage when the machine reports it (a Windows machine's
+ * LibreHardwareMonitor). CPU and GPU turn red above 80%; RAM amber above 85%
+ * and red above 95%. This Mac's CPU is read here twice a second; a remote
+ * machine's comes from its macmon or LibreHardwareMonitor.
  */
 export class LoadKey extends SystemWidget {
   #local: number[] = [];
@@ -325,14 +326,25 @@ export class LoadKey extends SystemWidget {
     const cpuColor = cpu !== undefined && cpu > 80 ? colors.error : colors.accent;
     const ramColor = ram === undefined ? colors.dim : ram >= 95 ? colors.error : ram >= 85 ? colors.pending : colors.dim;
 
-    const box = { x: 0, y: s * 0.7, w: s, h: s * 0.3 };
+    // A GPU row only on a machine that reports GPU load; three rows sit tighter.
+    const gpuHistory = this.stats.history.gpu;
+    const gpu = sample && Number.isFinite(sample.gpu) ? sample.gpu : undefined;
+    const three = gpuHistory.length > 0;
+    const gpuHot = gpu !== undefined && gpu > 80;
+
+    const box = three ? { x: 0, y: s * 0.76, w: s, h: s * 0.24 } : { x: 0, y: s * 0.7, w: s, h: s * 0.3 };
     sparkline(ctx, this.stats.history.ram, box, { min: 0, max: 100, color: ramColor });
+    if (three) sparkline(ctx, gpuHistory, box, { min: 0, max: 100, color: gpuHot ? colors.error : colors.active });
     sparkline(ctx, this.#cpu, box, { min: 0, max: 100, color: cpuColor });
 
     text(ctx, this.title('LOAD'), s / 2, s * 0.13, { size: 11, maxWidth: s - 8, color: colors.dim });
-    reading(ctx, s, 'CPU', cpu === undefined ? '—' : `${Math.round(cpu)}%`, cpu !== undefined && cpu > 80 ? colors.error : colors.text, s * 0.35);
+    const rows = three ? [0.31, 0.48, 0.65] : [0.35, 0.57];
+    const size = three ? 17 : 20;
+    const pct = (n: number | undefined) => (n === undefined ? '—' : `${Math.round(n)}%`);
+    reading(ctx, s, 'CPU', pct(cpu), cpu !== undefined && cpu > 80 ? colors.error : colors.text, s * rows[0]!, size);
+    if (three) reading(ctx, s, 'GPU', pct(gpu), gpuHot ? colors.error : colors.text, s * rows[1]!, size);
     const gb = sample && Number.isFinite(sample.ramUsed) ? `${Math.round(sample.ramUsed / 2 ** 30)}G` : (this.stats.problem ?? '—');
-    reading(ctx, s, 'RAM', gb, ram !== undefined && ram >= 85 ? ramColor : colors.text, s * 0.57);
+    reading(ctx, s, 'RAM', gb, ram !== undefined && ram >= 85 ? ramColor : colors.text, s * rows.at(-1)!, size);
   }
 }
 

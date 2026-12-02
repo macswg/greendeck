@@ -29,13 +29,13 @@ interface Sensor {
 }
 
 /**
- * CPU / GPU temperature, CPU load and RAM in use from a Windows machine's
+ * CPU / GPU temperature, CPU / GPU load and RAM in use from a Windows machine's
  * LibreHardwareMonitor (Options → Remote Web Server), polled over HTTP once a
  * second. Gives the TEMP and LOAD keys the same readings macmon does on a Mac.
  */
 export class LhmStats implements StatsSource {
   latest: SystemSample | undefined;
-  readonly history = { cpuTemp: [] as number[], gpuTemp: [] as number[], ram: [] as number[], cpu: [] as number[] };
+  readonly history = { cpuTemp: [] as number[], gpuTemp: [] as number[], ram: [] as number[], cpu: [] as number[], gpu: [] as number[] };
   readonly remote: LhmTarget;
   /** The machine's name, as LibreHardwareMonitor reports it. */
   machineName: string | undefined;
@@ -106,6 +106,7 @@ export class LhmStats implements StatsSource {
     const cpuTemp = find('cpu', 'Temperatures', /tctl|tdie/i, /package/i, /core max/i, /core average/i) ?? hottest('cpu');
     const gpuTemp = find('gpu', 'Temperatures', /^gpu core$/i, /core/i) ?? hottest('gpu');
     const cpuLoad = find('cpu', 'Load', /cpu total/i, /total/i);
+    const gpuLoad = find('gpu', 'Load', /^gpu core$/i, /core/i, /^d3d 3d$/i);
     const used = find('ram', 'Data', /^(memory used|used memory)$/i);
     const free = find('ram', 'Data', /^(memory available|available memory)$/i);
     const gb = (s: Sensor | undefined) => (s ? s.value * (/^mb$/i.test(s.unit) ? 2 ** 20 : 2 ** 30) : NaN);
@@ -117,6 +118,7 @@ export class LhmStats implements StatsSource {
       ramTotal: gb(used) + gb(free),
       swapUsed: 0,
       cpu: cpuLoad?.value ?? NaN,
+      gpu: gpuLoad?.value ?? NaN,
       fans: [],
     };
     this.latest = sample;
