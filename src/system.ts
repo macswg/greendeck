@@ -10,7 +10,7 @@ export interface SystemSample {
   swapUsed: number;
   /** CPU busy %, from macmon (used for a remote machine; this Mac's LOAD key reads its own CPU times). */
   cpu: number;
-  /** GPU busy %, where the source reports it (LibreHardwareMonitor); NaN otherwise. */
+  /** GPU busy %, from macmon or LibreHardwareMonitor; NaN when the source doesn't report it. */
   gpu: number;
   fans: { rpm: number; maxRpm: number }[];
 }
@@ -111,6 +111,9 @@ export class SystemStats implements StatsSource {
       temp?: { cpu_temp_avg?: number; gpu_temp_avg?: number };
       cpu_active_ratio?: number;
       cpu_usage_pct?: number;
+      gpu_active_ratio?: number;
+      /** [MHz, busy ratio]; older macmon versions only have this. */
+      gpu_usage?: [number, number];
       memory?: Record<string, number>;
       fans?: { rpm?: number; max_rpm?: number }[];
     };
@@ -127,7 +130,7 @@ export class SystemStats implements StatsSource {
       ramTotal: mem.ram_total ?? NaN,
       swapUsed: mem.swap_usage ?? 0,
       cpu: (raw.cpu_active_ratio ?? raw.cpu_usage_pct ?? NaN) * 100,
-      gpu: NaN,
+      gpu: (raw.gpu_active_ratio ?? raw.gpu_usage?.[1] ?? NaN) * 100,
       fans: (raw.fans ?? []).map((f) => ({ rpm: f.rpm ?? 0, maxRpm: f.max_rpm ?? 0 })),
     };
     this.latest = sample;

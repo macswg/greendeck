@@ -27,7 +27,7 @@ engine built for fast realtime data on the keys.
   browser deck.
 - **Hold-to-confirm** keys for anything consequential: stopping a recording, sleep,
   fans, end of day.
-- **System keys:** CPU/GPU temperature and CPU/RAM load (via
+- **System keys:** CPU/GPU temperature and CPU/GPU/RAM load (via
   [macmon](https://github.com/vladkens/macmon), `brew install macmon`), and a fan key
   that toggles Macs Fan Control between Automatic and Full blast.
   A config's `remoteSystem` block adds the same three keys for another Mac,

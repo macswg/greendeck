@@ -283,9 +283,8 @@ export class TempKey extends SystemWidget {
 }
 
 /**
- * CPU usage and RAM in use on one key, each with its own history line, plus
- * GPU usage when the machine reports it (a Windows machine's
- * LibreHardwareMonitor). CPU and GPU turn red above 80%; RAM amber above 85%
+ * CPU usage, GPU usage and RAM in use on one key, each with its own history
+ * line (GPU only when the source reports it). CPU and GPU turn red above 80%; RAM amber above 85%
  * and red above 95%. This Mac's CPU is read here twice a second; a remote
  * machine's comes from its macmon or LibreHardwareMonitor.
  */
@@ -326,7 +325,7 @@ export class LoadKey extends SystemWidget {
     const cpuColor = cpu !== undefined && cpu > 80 ? colors.error : colors.accent;
     const ramColor = ram === undefined ? colors.dim : ram >= 95 ? colors.error : ram >= 85 ? colors.pending : colors.dim;
 
-    // A GPU row only on a machine that reports GPU load; three rows sit tighter.
+    // A GPU row only when the source reports GPU load; three rows sit tighter.
     const gpuHistory = this.stats.history.gpu;
     const gpu = sample && Number.isFinite(sample.gpu) ? sample.gpu : undefined;
     const three = gpuHistory.length > 0;
